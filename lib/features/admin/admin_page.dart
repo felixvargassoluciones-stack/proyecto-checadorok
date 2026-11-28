@@ -1527,7 +1527,7 @@ class _AdminPageState extends State<AdminPage> {
                               icon: const Icon(Icons.location_on, size: 14, color: Colors.teal),
                               label: const Text('Ver Mapa', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.teal)),
                               onPressed: () {
-                                final url = 'https://google.com';
+                                final url = 'https://google.com/maps/search/?api=1&query=$lat,$lon';
                                 web.window.open(url, '_blank');
                               },
                             );

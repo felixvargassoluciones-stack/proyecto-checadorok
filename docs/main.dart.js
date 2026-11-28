@@ -31832,7 +31832,8 @@ this.b=b
 this.c=c},
 ayF:function ayF(a){this.a=a},
 ayG:function ayG(a){this.a=a},
-ayw:function ayw(){},
+ayw:function ayw(a,b){this.a=a
+this.b=b},
 ayH:function ayH(a,b,c,d,e){var _=this
 _.a=a
 _.b=b
@@ -110611,10 +110612,11 @@ $S:685}
 A.ayG.prototype={
 $1(a){var s=null,r=this.a,q=r.h(0,"latitud"),p=r.h(0,"longitud")
 if(q==null||p==null)return B.aYx
-return A.avF(B.Z4,B.aXN,new A.ayw(),A.mz(s,s,B.ke,s,s,s,s,s,s,s,s,s,B.wN,s,new A.bS(A.bk(6),B.Q),s,s,s,s,s))},
+return A.avF(B.Z4,B.aXN,new A.ayw(q,p),A.mz(s,s,B.ke,s,s,s,s,s,s,s,s,s,B.wN,s,new A.bS(A.bk(6),B.Q),s,s,s,s,s))},
 $S:15}
 A.ayw.prototype={
-$0(){v.G.window.open("https://google.com","_blank")},
+$0(){var s=A.h(this.a),r=A.h(this.b)
+v.G.window.open("https://google.com/maps/search/?api=1&query="+s+","+r,"_blank")},
 $S:0}
 A.ayH.prototype={
 $0(){var s=this
