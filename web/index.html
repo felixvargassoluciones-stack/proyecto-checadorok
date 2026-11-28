@@ -1,68 +1,188 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <!--
-    If you are serving your web app in a path other than the root, change the
-    href value below to reflect the base path you are serving from.
+<base href="$FLUTTER_BASE_HREF">
 
-    The path provided below has to start and end with a slash "/" in order for
-    it to work correctly.
-
-    For more details:
-    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
-
-    This is a placeholder for base href that will be replaced by the value of
-    the `--base-href` argument provided to `flutter build`.
-  -->
-  <base href="/proyecto-checadorok/">
 
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
+  <meta name="description" content="Sistema Reloj Checador y Control de Asistencia Móvil">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="proyecto_checador_ok">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Checador Móvil">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <title>proyecto_checador_ok</title>
+  <title>Sistema Reloj Checador</title>
   <link rel="manifest" href="manifest.json">
 </head>
 <body>
-  <!--
-    You can customize the "flutter_bootstrap.js" script.
-    This is useful to provide a custom configuration to the Flutter loader
-    or to give the user feedback during the initialization process.
+  <script>
+    // =========================================================================
+    // MOTOR NATIVO PARA ECOSISTEMA MÓVIL (GPS + MARCA DE AGUA + BÓVEDA OFFLINE)
+    // =========================================================================
 
-    For more details:
-    * https://docs.flutter.dev/platform-integration/web/initialization
-  -->
+    // 1. Obtener coordenadas GPS satelitales sin bloquear si falla o tarda
+    window.obtenerGpsMovil = function() {
+      return new Promise(function(resolve) {
+        if (!navigator.geolocation) {
+          resolve(JSON.stringify({ ok: false, lat: null, lon: null, error: 'NO_SOPORTADO' }));
+          return;
+        }
+        navigator.geolocation.getCurrentPosition(
+          function(pos) {
+            resolve(JSON.stringify({
+              ok: true,
+              lat: pos.coords.latitude,
+              lon: pos.coords.longitude,
+              acc: pos.coords.accuracy
+            }));
+          },
+          function(err) {
+            resolve(JSON.stringify({
+              ok: false,
+              lat: null,
+              lon: null,
+              error: err.message || 'PERMISO_DENEGADO'
+            }));
+          },
+          { enableHighAccuracy: true, timeout: 7000, maximumAge: 15000 }
+        );
+      });
+    };
+
+    // 2. Quemar marca de agua (Nombre, Nómina/PIN, Fecha/Hora y GPS) sobre la foto
+    window.estamparMarcaAguaSelfie = function(base64Img, linea1, linea2, linea3) {
+      return new Promise(function(resolve) {
+        try {
+          var img = new Image();
+          img.onload = function() {
+            var canvas = document.createElement('canvas');
+            canvas.width = img.width;
+            canvas.height = img.height;
+            var ctx = canvas.getContext('2d');
+
+            // Dibujar foto original
+            ctx.drawImage(img, 0, 0);
+
+            // Calcular tamaño proporcional de barra inferior
+            var altoBarra = Math.max(85, Math.round(canvas.height * 0.22));
+            var yInicio = canvas.height - altoBarra;
+
+            // Franja negra semitransparente para máxima legibilidad
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+            ctx.fillRect(0, yInicio, canvas.width, altoBarra);
+
+            // Línea de acento superior verde agua
+            ctx.fillStyle = '#14b8a6';
+            ctx.fillRect(0, yInicio, canvas.width, 4);
+
+            // Configurar tipografía proporcional
+            var fontSize = Math.max(13, Math.round(canvas.width * 0.032));
+            ctx.font = 'bold ' + fontSize + 'px sans-serif';
+            ctx.fillStyle = '#ffffff';
+            ctx.textBaseline = 'top';
+
+            var margenX = Math.round(canvas.width * 0.03);
+            var pasoY = Math.round(altoBarra / 3.4);
+
+            ctx.fillText(linea1, margenX, yInicio + Math.round(pasoY * 0.25));
+            ctx.font = fontSize + 'px monospace';
+            ctx.fillStyle = '#a7f3d0';
+            ctx.fillText(linea2, margenX, yInicio + Math.round(pasoY * 1.25));
+            ctx.fillStyle = '#fde68a';
+            ctx.fillText(linea3, margenX, yInicio + Math.round(pasoY * 2.25));
+
+            // Exportar JPEG comprimido al 82% para subida rápida en datos móviles
+            var dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+            var soloBase64 = dataUrl.split(',')[1];
+            resolve(soloBase64);
+          };
+          img.onerror = function() {
+            resolve(base64Img);
+          };
+          img.src = 'data:image/jpeg;base64,' + base64Img;
+        } catch (e) {
+          resolve(base64Img);
+        }
+      });
+    };
+
+    // 3. Bóveda Offline Persistente en IndexedDB (Resistente a borrado de historial)
+    window._abrirBovedaChecador = function() {
+      return new Promise(function(resolve, reject) {
+        var req = indexedDB.open('ChecadorMovilBovedaDB', 1);
+        req.onupgradeneeded = function(e) {
+          var db = e.target.result;
+          if (!db.objectStoreNames.contains('pendientes_sync')) {
+            db.createObjectStore('pendientes_sync', { keyPath: 'id_local' });
+          }
+        };
+        req.onsuccess = function(e) { resolve(e.target.result); };
+        req.onerror = function(e) { reject(e.target.error); };
+      });
+    };
+
+    window.guardarChequeoOffline = function(jsonRegistro) {
+      return window._abrirBovedaChecador().then(function(db) {
+        return new Promise(function(resolve, reject) {
+          var tx = db.transaction(['pendientes_sync'], 'readwrite');
+          var store = tx.objectStore('pendientes_sync');
+          var obj = JSON.parse(jsonRegistro);
+          store.put(obj);
+          tx.oncomplete = function() { resolve(true); };
+          tx.onerror = function(e) { reject(e.target.error); };
+        });
+      });
+    };
+
+    window.obtenerChequeosOffline = function() {
+      return window._abrirBovedaChecador().then(function(db) {
+        return new Promise(function(resolve, reject) {
+          var tx = db.transaction(['pendientes_sync'], 'readonly');
+          var store = tx.objectStore('pendientes_sync');
+          var req = store.getAll();
+          req.onsuccess = function() { resolve(JSON.stringify(req.result || [])); };
+          req.onerror = function(e) { reject(e.target.error); };
+        });
+      });
+    };
+
+    window.eliminarChequeoOffline = function(idLocal) {
+      return window._abrirBovedaChecador().then(function(db) {
+        return new Promise(function(resolve, reject) {
+          var tx = db.transaction(['pendientes_sync'], 'readwrite');
+          var store = tx.objectStore('pendientes_sync');
+          store.delete(idLocal);
+          tx.oncomplete = function() { resolve(true); };
+          tx.onerror = function(e) { reject(e.target.error); };
+        });
+      });
+    };
+
+    // 4. Caché en localStorage para recordar perfiles de trabajadores en el celular
+    window.guardarCachePerfilMovil = function(pin, jsonPerfil) {
+      try {
+        localStorage.setItem('perfil_movil_' + pin, jsonPerfil);
+      } catch (e) {}
+    };
+
+    window.leerCachePerfilMovil = function(pin) {
+      try {
+        return localStorage.getItem('perfil_movil_' + pin) || '';
+      } catch (e) {
+        return '';
+      }
+    };
+  </script>
+
   <script src="flutter_bootstrap.js" async></script>
-
-<script>
-  window.solicitarPermisoWebPush = function() {
-    if (!('Notification' in window)) return Promise.resolve('not_supported');
-    return Notification.requestPermission();
-  };
-
-  // NUEVA FUNCIÓN INTERACTIVA COMPATIBLE CON WASM
-  window.solicitarNotificacionNativaFlotante = function(titulo, cuerpo) {
-    if (Notification.permission === 'granted') {
-      new Notification(titulo, { body: cuerpo });
-    }
-  };
-</script>
-
-
-
-
-
-
-
 </body>
 </html>

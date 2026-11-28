@@ -3,6 +3,7 @@ import 'core/supabase_service.dart';
 import 'features/kiosco/kiosco_page.dart';
 import 'features/admin/admin_page.dart';
 import 'features/historial/historial_page.dart';
+import 'features/movil/movil_page.dart';
 
 void main() async {
   // Asegura que el motor de Flutter esté listo antes de inicializar servicios
@@ -29,9 +30,10 @@ class MyApp extends StatelessWidget {
       // Definimos la ruta de arranque inicial de la aplicación (Kiosco de taller)
       initialRoute: '/kiosco',
       
-      // Catálogo oficial y estricto de las 3 rutas del ecosistema
+      // Catálogo oficial de rutas del ecosistema (Kiosco fijo y Móvil separados)
       routes: {
         '/kiosco': (context) => const KioscoPage(),
+        '/movil': (context) => const MovilPage(),         // Checador en ruta (GPS + Selfie + Offline)
         '/historial': (context) => const HistorialPage(), // Pantalla de consulta del trabajador
         '/admin': (context) => const AdminPage(),         // Panel de administración
       },

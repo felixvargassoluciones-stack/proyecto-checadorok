@@ -99,6 +99,8 @@ class _AdminPageState extends State<AdminPage> {
   String? _empresaSeleccionadaUuid;
   String? _sucursalSeleccionadaUuid;
   String? _puestoSeleccionadoUuid; 
+  String _modalidadSeleccionada = 'KIOSCO';
+
 
   // Variables de control de vistas híbridas
   bool _cargandoDatos = true;
@@ -206,10 +208,11 @@ class _AdminPageState extends State<AdminPage> {
 
    Future<void> _cargarListaEmpleadosExcel() async {
     try {
-      final datos = await SupabaseService.client
+        final datos = await SupabaseService.client
           .from('empleados')
-          .select('id, numero_empleado, nombre_completo, pin_acceso, puesto_id, sucursal_id, correo_electronico, fecha_ingreso, sucursales(nombre), puestos(nombre), turnos(nombre_turno, hora_entrada, hora_salida, tolerancia_minutos)')
+          .select('id, numero_empleado, nombre_completo, pin_acceso, puesto_id, sucursal_id, correo_electronico, fecha_ingreso, modalidad_chequeo, sucursales(nombre), puestos(nombre), turnos(nombre_turno, hora_entrada, hora_salida, tolerancia_minutos)')
           .order('numero_empleado');
+
       if (mounted) {
         setState(() {
           _empleadosRegistrados = List<Map<String, dynamic>>.from(datos);
@@ -497,7 +500,7 @@ class _AdminPageState extends State<AdminPage> {
       if (puestoIdFinal == null) throw 'No se determinó el puesto de trabajo.';
 
 
-      final Map<String, dynamic> datosEmpleado = {
+       final Map<String, dynamic> datosEmpleado = {
         'nombre_completo': nombre,
         'pin_acceso': pin,
         'numero_empleado': numeroEmpleado,
@@ -505,7 +508,9 @@ class _AdminPageState extends State<AdminPage> {
         'puesto_id': puestoIdFinal,
         'correo_electronico': correo.isEmpty ? null : correo,
         'fecha_ingreso': _fechaIngresoSeleccionada!.toIso8601String().substring(0, 10),
+        'modalidad_chequeo': _modalidadSeleccionada,
       };
+
 
       if (_empleadoIdEdicion == null) {
         await SupabaseService.client.from('empleados').insert(datosEmpleado);
@@ -704,6 +709,157 @@ class _AdminPageState extends State<AdminPage> {
     }
   }
 
+    Future<void> _mostrarDialogoRegistroManual() async {
+    if (_empleadosRegistrados.isEmpty) return;
+    String empSeleccionadoId = _empleadosRegistrados.first['id'].toString();
+    String tipoEventoManual = 'ENTRADA';
+    DateTime fechaManual = DateTime.now();
+    TimeOfDay horaManual = TimeOfDay.now();
+    final obsCtrl = TextEditingController(text: 'Respaldo manual administrativo por contingencia de red');
+
+    final bool? guardar = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          title: const Row(
+            children: [
+              Icon(Icons.edit_calendar, color: Colors.orange),
+              SizedBox(width: 8),
+              Text('Registro Manual de Contingencia', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Trabajador:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                const SizedBox(height: 4),
+                DropdownButtonFormField<String>(
+                  initialValue: empSeleccionadoId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(border: OutlineInputBorder(), isDense: true),
+                  items: _empleadosRegistrados.map((e) {
+                    return DropdownMenuItem(
+                      value: e['id'].toString(),
+                      child: Text('${e['numero_empleado']} - ${e['nombre_completo']}', overflow: TextOverflow.ellipsis),
+                    );
+                  }).toList(),
+                  onChanged: (v) {
+                    if (v != null) setModalState(() => empSeleccionadoId = v);
+                  },
+                ),
+                const SizedBox(height: 10),
+                const Text('Tipo de Evento:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                const SizedBox(height: 4),
+                DropdownButtonFormField<String>(
+                  initialValue: tipoEventoManual,
+                  decoration: const InputDecoration(border: OutlineInputBorder(), isDense: true),
+                  items: const [
+                    DropdownMenuItem(value: 'ENTRADA', child: Text('ENTRADA')),
+                    DropdownMenuItem(value: 'SALIDA', child: Text('SALIDA')),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setModalState(() => tipoEventoManual = v);
+                  },
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        icon: const Icon(Icons.calendar_today, size: 14),
+                        label: Text('${fechaManual.day}/${fechaManual.month}/${fechaManual.year}', style: const TextStyle(fontSize: 12)),
+                        onPressed: () async {
+                          final f = await showDatePicker(
+                            context: ctx,
+                            initialDate: fechaManual,
+                            firstDate: DateTime(2024),
+                            lastDate: DateTime.now(),
+                          );
+                          if (f != null) setModalState(() => fechaManual = f);
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        icon: const Icon(Icons.access_time, size: 14),
+                        label: Text(horaManual.format(ctx), style: const TextStyle(fontSize: 12)),
+                        onPressed: () async {
+                          final h = await showTimePicker(context: ctx, initialTime: horaManual);
+                          if (h != null) setModalState(() => horaManual = h);
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: obsCtrl,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Motivo / Evidencia del respaldo',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: Colors.orange.shade800),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Guardar Respaldo', style: TextStyle(color: Colors.white)),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (guardar != true) return;
+
+    try {
+      final emp = _empleadosRegistrados.firstWhere((e) => e['id'].toString() == empSeleccionadoId);
+      final fechaFinal = DateTime(
+        fechaManual.year,
+        fechaManual.month,
+        fechaManual.day,
+        horaManual.hour,
+        horaManual.minute,
+      ).toUtc().toIso8601String();
+
+      await SupabaseService.client.from('registros_asistencia').insert({
+        'empleado_id': empSeleccionadoId,
+        'sucursal_id': emp['sucursal_id'],
+        'tipo_evento': tipoEventoManual,
+        'fecha_hora_servidor': fechaFinal,
+        'fecha_hora_dispositivo': fechaFinal,
+        'dispositivo_info': 'Respaldo Manual Admin',
+        'estatus_asistencia': 'ASISTENCIA',
+        'origen_registro': 'MANUAL_ADMIN',
+        'semaforo_auditoria': 'NARANJA_MANUAL',
+        'observaciones': obsCtrl.text.trim(),
+      });
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('✅ Respaldo manual registrado en auditoría.'), backgroundColor: Colors.orange),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error al guardar respaldo: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
+
 
   void _activarModoEdicion(Map<String, dynamic> emp) { // 👈 Aquí inicia la siguiente función original (Línea 395)
     setState(() {
@@ -715,6 +871,8 @@ class _AdminPageState extends State<AdminPage> {
       _pinAltaController.text = emp['pin_acceso'] ?? '';
       _puestoSeleccionadoUuid = emp['puesto_id']?.toString();
       _sucursalSeleccionadaUuid = emp['sucursal_id']?.toString();
+      _modalidadSeleccionada = emp['modalidad_chequeo']?.toString() ?? 'KIOSCO';
+
       if (emp['fecha_ingreso'] != null) {
         _fechaIngresoSeleccionada = DateTime.parse(emp['fecha_ingreso']);
       } else {
@@ -732,6 +890,8 @@ class _AdminPageState extends State<AdminPage> {
       _pinAltaController.clear();
       _nuevoPuestoController.clear();
       _fechaIngresoSeleccionada = null;
+      _modalidadSeleccionada = 'KIOSCO';
+
     });
   }
 
@@ -1003,6 +1163,27 @@ class _AdminPageState extends State<AdminPage> {
               const SizedBox(height: 6),
               TextFormField(controller: _pinAltaController, keyboardType: TextInputType.number, autofillHints: null, maxLength: 4, obscureText: false, style: const TextStyle(fontSize: 14), decoration: InputDecoration(hintText: 'Ej. 4321', border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)), contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10)), validator: (val) => val == null || val.trim().length != 4 ? 'Deben ser 4 números' : null),
               const SizedBox(height: 16),
+                            const Text('Modalidad de Chequeo:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+              const SizedBox(height: 6),
+              DropdownButtonFormField<String>(
+                initialValue: _modalidadSeleccionada,
+                decoration: InputDecoration(
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  filled: true,
+                  fillColor: Colors.grey.shade50,
+                ),
+                items: const [
+                  DropdownMenuItem(value: 'KIOSCO', child: Text('Kiosco Fijo (Tablet)')),
+                  DropdownMenuItem(value: 'MOVIL', child: Text('Móvil en Ruta (GPS + Selfie)')),
+                  DropdownMenuItem(value: 'AMBOS', child: Text('Híbrido (Kiosco y Móvil)')),
+                ],
+                onChanged: (v) {
+                  if (v != null) setState(() => _modalidadSeleccionada = v);
+                },
+              ),
+              const SizedBox(height: 16),
+
               _guardandoEmpleado ? const Center(child: CircularProgressIndicator(color: Colors.teal)) : Column(children: [ElevatedButton.icon(style: ElevatedButton.styleFrom(backgroundColor: _empleadoIdEdicion == null ? Colors.teal : Colors.amber.shade800, minimumSize: const Size(double.infinity, 45), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))), onPressed: _registrarNuevoEmpleado, icon: Icon(_empleadoIdEdicion == null ? Icons.save : Icons.edit_note, color: Colors.white, size: 16), label: Text(_empleadoIdEdicion == null ? 'Registrar en Supabase' : 'Actualizar Cambios', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold))), if (_empleadoIdEdicion != null) ...[const SizedBox(height: 8), TextButton(onPressed: _cancelarEdicion, child: const Text('Cancelar Edición', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)))]]),
             ],
           ),
@@ -1069,10 +1250,28 @@ class _AdminPageState extends State<AdminPage> {
           );
         }),
 
-        const Text(
-          'MONITOREO DE ASISTENCIAS EN TIEMPO REAL - VISTA CORPORATIVA', 
-          style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.blueGrey, letterSpacing: 0.5)
+               Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Flexible(
+              child: Text(
+                'MONITOREO DE ASISTENCIAS EN TIEMPO REAL - VISTA CORPORATIVA',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.blueGrey, letterSpacing: 0.5),
+              ),
+            ),
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.orange.shade800,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              onPressed: _mostrarDialogoRegistroManual,
+              icon: const Icon(Icons.edit_calendar, size: 15, color: Colors.white),
+              label: const Text('+ Registro Manual', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+            ),
+          ],
         ),
+
         const SizedBox(height: 12),
         Expanded(
           child: StreamBuilder<List<Map<String, dynamic>>>(
@@ -1140,9 +1339,12 @@ class _AdminPageState extends State<AdminPage> {
                         DataColumn(label: Text('HORA REAL', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
                         DataColumn(label: Text('TURNO HORARIO', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
                         DataColumn(label: Text('MIN RETARDO', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
-                        DataColumn(label: Text('INCIDENCIA', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+                         DataColumn(label: Text('INCIDENCIA', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
                         DataColumn(label: Text('ESTATUS LEY', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+                        DataColumn(label: Text('ORIGEN / AUDITORÍA', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+                        DataColumn(label: Text('UBICACIÓN GPS', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
                         DataColumn(label: Text('ACCIONES', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12))),
+
                       ],
                       
 
@@ -1286,7 +1488,7 @@ class _AdminPageState extends State<AdminPage> {
                           })),
 
                           
-                          DataCell(
+                                                   DataCell(
                             Chip(
                               label: Text(incidenciaDetectada, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold)),
                               padding: EdgeInsets.zero,
@@ -1294,9 +1496,46 @@ class _AdminPageState extends State<AdminPage> {
                             ),
                           ),
                           DataCell(Text(estatusLeyServidor, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: colorEstatus))),
+                          DataCell(Builder(builder: (context) {
+                            final String origen = (r['origen_registro'] ?? 'KIOSCO').toString();
+                            final String semaforo = (r['semaforo_auditoria'] ?? 'VERDE_EN_LINEA').toString();
+                            String iconoSemaforo = '🟢';
+                            if (semaforo.startsWith('AMARILLO')) iconoSemaforo = '🟡';
+                            if (semaforo.startsWith('ROJO')) iconoSemaforo = '🔴';
+                            if (semaforo.startsWith('NARANJA')) iconoSemaforo = '🟠';
+
+                            return Tooltip(
+                              message: '$origen - $semaforo ${r['observaciones'] ?? ''}',
+                              child: Text(
+                                '$iconoSemaforo $origen',
+                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                              ),
+                            );
+                          })),
+                          DataCell(Builder(builder: (context) {
+                            final lat = r['latitud'];
+                            final lon = r['longitud'];
+                            if (lat == null || lon == null) {
+                              return const Text('Sin GPS', style: TextStyle(fontSize: 11, color: Colors.grey));
+                            }
+                            return TextButton.icon(
+                              style: TextButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                backgroundColor: Colors.teal.shade50,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                              ),
+                              icon: const Icon(Icons.location_on, size: 14, color: Colors.teal),
+                              label: const Text('Ver Mapa', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.teal)),
+                              onPressed: () {
+                                final url = 'https://google.com';
+                                web.window.open(url, '_blank');
+                              },
+                            );
+                          })),
                           DataCell(
                             IconButton(
                               icon: const Icon(Icons.delete_outline, color: Colors.red, size: 18),
+
                               padding: EdgeInsets.zero,
                               constraints: const BoxConstraints(),
                               onPressed: () => _eliminarRegistroAsistencia(
