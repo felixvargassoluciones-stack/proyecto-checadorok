@@ -1662,7 +1662,8 @@ class _AdminPageState extends State<AdminPage> {
                 ],
               ),
                             ...registrosFiltrados.map((r) {
-                final f = DateTime.parse(r['fecha_hora_servidor']);
+                final f = DateTime.parse((r['fecha_hora_dispositivo'] ?? r['fecha_hora_servidor']).toString()).toLocal();
+
                 final String empleadoId = r['empleado_id']?.toString() ?? '';
                 final String incidenciaDetectada = r['tipo_evento'] ?? 'ENTRADA';
                 final String estatusLeyServidor = r['estatus_asistencia'] ?? 'ASISTENCIA';
